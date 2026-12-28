@@ -56,6 +56,7 @@ typedef struct {
     long long size;
     FILE *sink;               /* where a successful raw reply goes */
     int no_renew;             /* do not log in on a 401; do not save the session */
+    int harmless;             /* a POST that may be sent twice */
     struct curl_slist *headers;
 } request;
 
@@ -149,6 +150,9 @@ static int send_once(orda *db, const request *q, int *status, yyjson_doc **doc) 
     CURL *c = db->curl;
     curl_easy_reset(c); /* keeps the open connection */
     curl_easy_setopt(c, CURLOPT_URL, url.s);
+    /* When a kept-alive connection turns out to be dead, curl sends the request again by itself, even a POST.
+     * Only a new connection prevents that. */
+    curl_easy_setopt(c, CURLOPT_FRESH_CONNECT, (q->post || q->file) && !q->harmless ? 1L : 0L);
     curl_easy_setopt(c, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, db->timeout_ms);
@@ -679,7 +683,7 @@ static void release_set(orda *db, const char *dataclass, const char *id) {
         puts_(&body, "[\"");
         puts_(&body, id);
         puts_(&body, "\"]");
-        if (!path.oom && !body.oom) rc = perform(db, &(request){.post = 1, .path = path.s, .body = body.s, .no_renew = 1}, NULL);
+        if (!path.oom && !body.oom) rc = perform(db, &(request){.post = 1, .path = path.s, .body = body.s, .no_renew = 1, .harmless = 1}, NULL);
         if (rc == ORDA_SERVER) db->old_release = 1; /* $release was added in 4D 21 R4 */
     }
     if (db->old_release && !path.oom) {

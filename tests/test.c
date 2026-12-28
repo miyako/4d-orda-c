@@ -107,19 +107,25 @@ static void vectors(void) {
 
 static char url[64];
 static pid_t server;
-static void start_server(const char *option) {
+/* Starts a script and gives the first line it prints. Its stderr goes to the file log, if any. */
+static void start(const char *script, const char *option, const char *log, char line[128]) {
     int p[2];
     if (pipe(p)) exit(2);
     if (!(server = fork())) {
         dup2(p[1], 1);
-        execlp("python3", "python3", "tests/spec/mock4d.py", "0", *option ? option : NULL, NULL);
+        if (log && !freopen(log, "w", stderr)) _exit(126);
+        execlp("python3", "python3", script, "0", *option ? option : NULL, NULL);
         _exit(127);
     }
     close(p[1]);
-    char line[128] = "";
     FILE *f = fdopen(p[0], "r");
-    if (!fgets(line, sizeof line, f) || !strstr(line, "http")) exit((puts("cannot start the mock server"), 2));
+    if (!fgets(line, 128, f)) exit((printf("cannot start %s\n", script), 2));
     fclose(f);
+}
+static void start_server(const char *option) {
+    char line[128];
+    start("tests/spec/mock4d.py", option, NULL, line);
+    if (!strstr(line, "http")) exit((puts("cannot start the mock server"), 2));
     snprintf(url, sizeof url, "%.*s", (int)strcspn(strstr(line, "http"), "\n"), strstr(line, "http"));
 }
 static int control(const char *what, const char *field) {
@@ -412,9 +418,46 @@ static void sessions(orda *db) {
     orda_close(other);
 }
 
+/* The server drops a kept-alive connection without answering: a write must be sent once, and reported. */
+static void lost_writes(void) {
+    char log[] = "/tmp/orda-c-XXXXXX", line[128], at[64];
+    int fd = mkstemp(log);
+    if (fd < 0) exit(2);
+    close(fd);
+    start("tests/drop.py", "", log, line);
+    snprintf(at, sizeof at, "http://127.0.0.1:%d", atoi(line));
+    for (int i = 0; i < 3; i++) {
+        orda *db;
+        char *text;
+        INT(ORDA_OK, orda_open(&(orda_options){.url = at}, &db));
+        INT(ORDA_OK, orda_catalog(db, &text)); /* leaves a connection open */
+        orda_free(text);
+        if (i == 0) INT(ORDA_NETWORK, orda_call(db, "write", "[1]", NULL));
+        if (i == 1) INT(ORDA_NETWORK, orda_logout(db)); /* no body */
+        if (i == 2) {
+            FILE *f = tmpfile();
+            if (!f) exit(2);
+            fputs("data", f), rewind(f);
+            INT(ORDA_NETWORK, orda_upload(db, f, 0, &text));
+            fclose(f);
+        }
+        orda_close(db);
+        size_t n;
+        int posts = 0;
+        char *all = slurp(log, &n);
+        for (char *s = all; (s = strstr(s, "POST ")); s++) posts++;
+        free(all);
+        INT(i + 1, posts);
+    }
+    kill(server, SIGKILL);
+    waitpid(server, NULL, 0);
+    unlink(log);
+}
+
 int main(void) {
     orda *db;
     vectors();
+    lost_writes();
     static void (*const parts[])(orda *) = {reading, writing, selections, sessions};
     for (int legacy = 0; legacy < 2; legacy++) {
         flag = legacy ? "--legacy" : "";

@@ -28,6 +28,7 @@ orda_close(db);
     cmake -S . -B build && cmake --build build && cmake --install build
 
 - One thread at a time per handle.
+- A write is never repeated after a network failure. `ORDA_NETWORK` means it may or may not have been applied.
 - `timeout_ms` covers a whole request, 30 seconds by default. Raise it for large files.
 - In 4D: enable *Expose as REST server*, use force login, and write an exposed `authentify()` that calls
   `Session.setPrivileges()`. Without force login, every exposed table is open to anyone.
@@ -44,4 +45,4 @@ orda_close(db);
     cmake -S . -B build -DORDA_SANITIZE=ON && cmake --build build && ctest --test-dir build --output-on-failure
 
 They need python3 for the mock server, and the curl command. `tests/spec/` is a copy of `conformance/` from
-`orda-spec`.
+`orda-spec`. `tests/drop.py` is a server that hangs up in the middle of a write.
