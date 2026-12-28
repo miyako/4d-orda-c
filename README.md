@@ -45,4 +45,4 @@ orda_close(db);
     cmake -S . -B build -DORDA_SANITIZE=ON && cmake --build build && ctest --test-dir build --output-on-failure
 
 They need python3 for the mock server, and the curl command. `tests/spec/` is a copy of `conformance/` from
-`orda-spec`. `tests/drop.py` is a server that hangs up in the middle of a write.
+`orda-spec`.

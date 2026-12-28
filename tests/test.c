@@ -424,7 +424,7 @@ static void lost_writes(void) {
     int fd = mkstemp(log);
     if (fd < 0) exit(2);
     close(fd);
-    start("tests/drop.py", "", log, line);
+    start("tests/spec/drop.py", "", log, line);
     snprintf(at, sizeof at, "http://127.0.0.1:%d", atoi(line));
     for (int i = 0; i < 3; i++) {
         orda *db;
