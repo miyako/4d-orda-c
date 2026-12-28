@@ -38,11 +38,11 @@ orda_close(db);
 - In services, pass a saved session, so that workers share one 4D session and licence. Each server and login gets its
   own file beside the path you give. Keep that folder private: the files are logins. With a saved session, login
   happens at the first request that needs it, not when connecting.
-- The protocol rules, limits and open questions are in `orda-spec`.
+- The protocol rules, limits and open questions are in [`4d-orda-spec`](https://github.com/miyako/4d-orda-spec).
 
 ## Tests
 
     cmake -S . -B build -DORDA_SANITIZE=ON && cmake --build build && ctest --test-dir build --output-on-failure
 
 They need python3 for the mock server, and the curl command. `tests/spec/` is a copy of `conformance/` from
-`orda-spec`.
+[`4d-orda-spec`](https://github.com/miyako/4d-orda-spec).
